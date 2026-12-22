@@ -89,7 +89,7 @@ export function buildWorld(look) {
     }
     const nx = -tz, nz = tx, ry = Math.atan2(tx, tz);
     waste.car(px + nx * 7, pz + nz * 7, ry + .9, 'sedan');
-    const own = waste.spots.findLastIndex(q => q.kind === 'wreck'); if (own >= 0) waste.spots.splice(own, 1);   // no 'Take parts' here: E opens the locked trunk (story.js)
+    const own = waste.spots.findLastIndex(q => q.kind === 'wreck'); if (own >= 0) waste.spots.splice(own, 1); const lid = waste.spots.findLastIndex(q => q.what === 'trunk'); if (lid >= 0) waste.spots.splice(lid, 1);   // no 'Take parts' here: E opens the locked trunk (story.js)
     waste.rubble(px + nx * 8.5, pz + nz * 8.5);
     WRECK_POS = { x: px + nx * 7, z: pz + nz * 7 };
   }

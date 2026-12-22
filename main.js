@@ -83,7 +83,7 @@ const cars = [
 ];
 const carSnap = [rv, ...cars].map(c => c.toJSON());
 // ---------- the factions: six groups with camps, people to recruit, and your own flag ----------
-const factions = createFactions({ scene, hero, player: walk, cam, input, ui, inv, bag, hp, groundAt: world.groundAt, colliders: world.colliders, audio, enemies, life,
+const factions = createFactions({ scene, hero, player: walk, cam, input, ui, inv, bag, hp, groundAt: world.groundAt, colliders: world.colliders, audio, enemies, life, swing: land => me.swing(land),
   onRecruit() { if (!steps.recruit) { steps.recruit = true; log.step('faction', 'Plant your flag (N, Plant your flag here) or take a camp from somebody else.'); } },
   onCapture(c, id) { if (id === 'you' && !steps.flag) { steps.flag = true; log.step('faction', 'Hold at least 3 camps, more than any other faction. Put your people to work and to guard (N).'); } },
   onWin() { log.done('faction', 'Your flag leads the wasteland.'); audio.music.play('victory'); if (quest >= 4) finale(); else ui.toast('Now find Mercy, in the north', { icon: 'map' }); } });
@@ -257,7 +257,7 @@ const crowd = createCrowd(scene, { keep: [hero.root] });   // people get simpler
 function update(dt) {
   time += dt; if ((saveT -= dt) <= 0) { saveT = 60; save(); } const p = hero.root.position;
   if (tipI < TIPS.length && ui.playing && !life.driving && !life.busy && (tipT += dt) > TIPS[tipI].at) { ui.toast(TIPS[tipI++].text, { seconds: 6 }); }
-  life.update(dt); factions.update(dt, life.busy);
+  life.update(dt, factions.urgent); factions.update(dt, life.busy);   // somebody begging for their life comes before a crate
   crowd.update(dt, p);
   if (!life.driving) walk.update(dt, input, cam.yaw);
   me.blocking = false; hero.setMotion(life.driving ? 'idle' : walk.motion); hero.update(dt);
