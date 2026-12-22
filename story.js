@@ -130,9 +130,9 @@ export function createStory({ scene, ui, inv, audio, enemies, world, log, things
   };
   const active = {};   // one spot for each story that is under way, so that several can run at once
   const givers = {
-    water: person('nomad', -74, -63, .4, 'Talk to the Dustwalker scout', () => storyTalk('water')),
-    farm: person('scavenger', 94, 44, 2.2, 'Talk to the Greenhand farmer', () => storyTalk('farm')),
-    union: person('mechanic', -27, -106, 1.1, 'Talk to the Union mechanic', () => storyTalk('union')),
+    water: person('nomad', -101.5, -62, .6, 'Talk to the Dustwalker scout', () => storyTalk('water')),
+    farm: person('scavenger', 90.5, 62, -1.2, 'Talk to the Greenhand farmer', () => storyTalk('farm')),
+    union: person('mechanic', -31, -76, 1.1, 'Talk to the Union mechanic', () => storyTalk('union')),
   };
   function storyTalk(key) {
     const st = STORIES[key], t = targets[key];
