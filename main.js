@@ -48,7 +48,7 @@ enemies.onAttack = (e, d) => {
   const armor = inv.stats().armor || 0;
   if (hp.damage(Math.max(2, d * 40 / (40 + armor)))) { ui.hurt(.6); look.damage(.5); audio.play('hurt'); hero.play('hit'); cam.addRecoil(.06); sound.hit('flesh', e.root.position); }
 };
-enemies.onDeath = e => { beaten++; audio.play('death', { position: e.root.position }); const id = rnd() < .4 ? 'cloth' : rnd() < .7 ? 'scrapmetal' : 'cannedmeat'; if (inv.add(id)) ui.toast('Found ' + ITEMS[id].name, { icon: ITEMS[id].icon }); };
+enemies.onDeath = e => { beaten++; audio.play('death', { position: e.root.position }); const id = rnd() < .4 ? 'cloth' : rnd() < .7 ? 'scrapmetal' : 'cannedmeat'; if (!inv.add(id)) ui.toast('Found ' + ITEMS[id].name, { icon: ITEMS[id].icon }); };
 
 // ---------- inventory, bag and the life kit (hunger, searching, building, garage) ----------
 const inv = new Inventory({ items: ITEMS, size: 27, hotbar: 5, gear: ['head', 'body', 'arms', 'legs', 'feet', 'cape', 'hand', 'offhand'] });

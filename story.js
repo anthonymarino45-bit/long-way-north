@@ -39,9 +39,6 @@ export function createStory({ scene, ui, inv, audio, enemies, world, log, things
   // ---------- stop 1: the Jackal toll at the roadblock (never across the road) ----------
   const toll = onRoad(HIGHWAY, -84);
   const rx = -toll.tz, rz = toll.tx;   // to the side of the road
-  const bx = toll.x + rx * 6, bz = toll.z + rz * 6, bry = Math.atan2(rx, rz);
-  world.waste.barrier(bx, bz, bry);
-  world.waste.barrier(bx + toll.tx * 5, bz + toll.tz * 5, bry);
   const face = Math.atan2(-rx, -rz);   // looking back down the road
   const lookouts = [person('raider', toll.x + rx * 4.5, toll.z + rz * 4.5, face, 'Talk to the Jackal lookout', tollTalk),
     person('raider', toll.x + rx * 7.5, toll.z + rz * 7.5, face, 'Talk to Skarn', tollTalk)];

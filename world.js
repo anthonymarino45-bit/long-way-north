@@ -50,6 +50,12 @@ export function buildWorld(look) {
   waste.billboard(-24, -40, { text: 'NORTH 155 MI - MERCY' });
   waste.billboard(30, -140, { text: 'QUARANTINE ZONE AHEAD' });
   waste.highway(HIGHWAY, { width: 7 });
+  // the Jackal toll beside the road at z -84: its barriers are scenery, so they belong here, before build() (story.js places the people)
+  for (let i = 1; i < HIGHWAY.length; i++) {
+    const a = HIGHWAY[i - 1], b = HIGHWAY[i]; if (!(a[1] >= -84 && b[1] <= -84)) continue;
+    const t = (-84 - a[1]) / (b[1] - a[1]), L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, x = a[0] + (b[0] - a[0]) * t - tz * 6, z = -84 + tx * 6, ry = Math.atan2(-tz, tx);
+    waste.barrier(x, z, ry); waste.barrier(x + tx * 5, z + tz * 5, ry); break;
+  }
   // the wreck off the road at z -190: scenery built now (story.js only places the person and the search)
   {
     let px = 0, pz = -190, tx = 0, tz = 1;
