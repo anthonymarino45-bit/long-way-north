@@ -1,0 +1,13 @@
+{
+  "about": "Ember play-test scenarios. Each one reloads the game, plays the steps and checks expect (a JS expression; \"before\" is the value of the before expression taken just before the steps). Ember reruns them after every change.",
+  "scenarios": [
+    {
+      "name": "Goal text shows distance and direction",
+      "steps": [
+        "click Play",
+        "wait 2500"
+      ],
+      "expect": "/\\d+ yd to the (north|south|east|west)/.test(document.body.innerText)"
+    }
+  ]
+}
