@@ -21,6 +21,7 @@ export const PLACES = {
 
 // the highway north: from beside the motorhome, soft bends, past the gas station, under the standing half of the overpass, to the gate of Mercy
 export const HIGHWAY = [[10, 17], [4, 0], [-6, -20], [-13, -48], [-15, -84], [-14, -112], [-8, -140], [5, -165], [17, -190], [18, -205], [14, -214], [6, -221], [2.7, -229], [2.7, -238]];
+export let WRECK_POS = null;   // the wreck sedan off the road at z -190 (set while the world builds)
 
 export function buildWorld(look) {
   const land = createLandscape(look, { kind: 'desert', seed: SEED % 997, size: SIZE, clearing: 30, rocks: 120, roads: [{ points: HIGHWAY, width: 7 }], flat: [
@@ -49,6 +50,25 @@ export function buildWorld(look) {
   waste.billboard(-24, -40, { text: 'NORTH 155 MI - MERCY' });
   waste.billboard(30, -140, { text: 'QUARANTINE ZONE AHEAD' });
   waste.highway(HIGHWAY, { width: 7 });
+  // the wreck off the road at z -190: scenery built now (story.js only places the person and the search)
+  {
+    let px = 0, pz = -190, tx = 0, tz = 1;
+    for (let i = 1; i < HIGHWAY.length; i++) {
+      const a = HIGHWAY[i - 1], b = HIGHWAY[i];
+      if ((a[1] - pz) * (b[1] - pz) <= 0 && a[1] !== b[1]) {
+        const t = (pz - a[1]) / (b[1] - a[1]);
+        px = a[0] + (b[0] - a[0]) * t; pz = b[1];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        tx = (b[0] - a[0]) / L; tz = (b[1] - a[1]) / L;
+        break;
+      }
+    }
+    const nx = -tz, nz = tx, ry = Math.atan2(tx, tz);
+    waste.car(px + nx * 7, pz + nz * 7, ry + .9, 'sedan');
+    const own = waste.spots.findLastIndex(q => q.kind === 'wreck'); if (own >= 0) waste.spots.splice(own, 1);   // no 'Take parts' here: E opens the locked trunk (story.js)
+    waste.rubble(px + nx * 8.5, pz + nz * 8.5);
+    WRECK_POS = { x: px + nx * 7, z: pz + nz * 7 };
+  }
   // roadside: every ~40 m of the highway something worth a look, beside the road and never on it
   const hw = waste.roads[0];
   const skip = [{ ...PLACES.gasStation, r: 15 }, { ...PLACES.settlement, r: 26 }, { x: 0, z: -205, r: 34 }, { x: 0, z: 30, r: 16 }, { x: -18, z: -160, r: 10 }, { x: 140, z: -150, r: 12 }, { x: -140, z: -90, r: 12 }, { x: PLACES.raiderCamp.x, z: PLACES.raiderCamp.z, r: 16 }, { x: PLACES.friendlyCamp.x, z: PLACES.friendlyCamp.z, r: 16 }];
@@ -57,11 +77,11 @@ export function buildWorld(look) {
     const a = hw.points[i - 1], b = hw.points[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, nx = -tz, nz = tx;
     while (walked + L >= next) {
-      const t = (next - walked) / L; next += 38;   // moves on first, so a skipped spot can never stop the loop
+      const t = (next - walked) / L;
       const px = a[0] + (b[0] - a[0]) * t, pz = a[1] + (b[1] - a[1]) * t;
       const off = side * (6.5 + ((pick * 37) % 4));
       const x = px + nx * off, z = pz + nz * off;
-      pick++; side = -side;
+      pick++; side = -side; next += 38;   // counter moves first, so a skipped spot cannot freeze the loop
       if (skip.some(s => Math.hypot(s.x - x, s.z - z) < s.r)) continue;
       const ry = Math.atan2(tx, tz);
       const kind = [ 'car', 'tires', 'barrel', 'bus', 'barricade', 'poles', 'dumpster', 'rubble', 'vending', 'scrap', 'barrier', 'billboard' ][pick % 12];

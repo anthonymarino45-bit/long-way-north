@@ -8,6 +8,16 @@
         "wait 2500"
       ],
       "expect": "/\\d+ yd to the (north|south|east|west)/.test(document.body.innerText)"
+    },
+    {
+      "name": "Side story completes and rewards",
+      "steps": [
+        "js const g = game.things.find(t=>t.story && t.label.includes('Dustwalker')); g.use(); return 1",
+        "js window.__btns.find(b=>b[0]==='I will do it')[1](); return game.story.S.stories.water",
+        "js const t = game.things.find(x=>x.story && x.label==='Check the water tank'); t.use(); return game.story.S.stories.water"
+      ],
+      "expect": "game.story.S.stories.water === 2",
+      "setup": "window.__rd = game.ui.dialogue; game.ui.dialogue = (n,t,b)=>{ window.__btns = b; };"
     }
   ]
 }
