@@ -37,6 +37,13 @@ Open `index.html` (any static server). three.js r170 via import map, all code lo
 - Co-op (lib/skills/coop.js): `coop` in main.js. The host's game runs enemies, people, factions and stories; guests see them. `questSteps()` runs only on the host. New story state must go into createCoop's `story.get / set`. Spots in `things` with `story: true` work for guests through `coop.use`. Guests never save the game; their bag stays in their own browser.
 - Story state saves/loads with the rest: `save()`/`load()` in main.js include `story.toJSON()/load()`; `reset()` clears stops/stories/guards and re-pushes the person prompts. Wreck sedan is static scenery in world.js (merged, lit) so `WRECK_POS` is shared. Story givers avoid the survival search shelves.
 
+- Speed: scenery is merged per 64 m square (`mergeStatic`), people get simpler with distance, lose their shadow beyond 18 m and are not drawn beyond 90 m (`crowd = createCrowd(...)`, lib/ember3d/perf.js). Compare draw calls and triangles, not fps: check_performance({ places: ['0 20', '-10 -84', '-6 -119', '-6 -240'] }).
+- Level ground under camps and houses: the `flat` list in world.js. A new building gets its own entry there.
+- Escape closes any open screen (end of main.js).
+
+- Physics (lib/skills/demolition.js on lib/skills/physics): `boom` in main.js. Five breakable buildings and red fuel barrels stand at `RUINS` in world.js (each with its own level ground); dynamite is thrown with T, found in a box at the old checkpoint (`steps.dynamite`), dropped by enemies, crafted (items.js). In `strike()`: `boom.hit` BEFORE `enemies.damage`. `boom.update(dt)` runs after `coop.update`. Saved as `boom` in save()/load(), reset in reset(), shared through createCoop's story and `boom.link(coop)`. Camps, Mercy and quest buildings are solid on purpose.
+- The highway climbs evenly from z -118 to the overpass: the list of pads with `y` at the top of `flat` in world.js. Do not remove them.
+
 ## Status
 - Works (verified in game): opening camera framing on hero + rv; parts findable near start and quest text says where; quest 0→3 advances on fix/fuel/home; win screen after leading the wasteland, with stats; death → "The desert took you" → Play again fully resets (hp 100, quest 0, missing parts back, fuel 0, enemies respawned, toolbox + gas can back on the ground).
 - Highway stops + side stories verified end to end: toll (pay/refuse→fight), Dot (gas can→gasmask), wreck (crowbar→scrapmail); water/farm/union stories arm their target, complete on the ground mark, journal updates, faction gear drops. Story state round-trips through save/Continue; new game resets it.

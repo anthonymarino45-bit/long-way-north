@@ -17,10 +17,11 @@ import { createCoop } from './lib/skills/coop.js';
 import { createLife } from './lib/skills/life.js';
 import { createFactions } from './lib/skills/factions.js';
 import { ITEMS, RECIPES } from './items.js';
-import { buildWorld, PLACES, SEED } from './world.js';
+import { buildWorld, PLACES, SEED, RUINS } from './world.js';
+import { createDemolition, dynamiteModel } from './lib/skills/demolition.js';
 import { createStory } from './story.js';
 import { createSoundscape } from './lib/skills/soundscape.js';
-import { autoQuality } from './lib/ember3d/perf.js';
+import { autoQuality, createCrowd, mergeStatic, shareMaterials } from './lib/ember3d/perf.js';
 
 const look = createLook({ time: 'day', fov: 58 }), { scene, camera, renderer } = look, world = buildWorld(look), ui = createUI({ theme: 'war', accent: '#e0a33c' }), audio = createAudio({ volume: .7 }); audio.setListener(camera);
 const hero = createHero(), me = new Fighter(hero), input = new Input(); scene.add(hero.root);
@@ -29,6 +30,8 @@ const walk = new CharacterController(hero.root, { groundAt: world.groundAt, coll
 const cam = new FollowCamera(camera, hero.root, renderer.domElement, { pointerLock: true, shoulder: .45, distance: 4.2, minDistance: 4.2, maxDistance: 4.2, lookHeight: 1.45, groundAt: world.groundAt, colliders: () => walk.colliders });
 let beaten = 0;
 look.setQuality(1); autoQuality(renderer, { target: 55 });   // keep 55 fps on any machine
+{ const sun = []; scene.traverse(o => { if (o.isDirectionalLight && o.castShadow) sun.push(o); });   // 3072² costs weak GPUs; 2048² looks the same at this shadow area
+  for (const s of sun) { s.shadow.mapSize.set(2048, 2048); s.shadow.map?.dispose(); s.shadow.map = null; } }
 const hp = new Health(100, { regen: 1, regenDelay: 10, invulnerable: .5, onDeath: () => { hero.play('die'); ui.gameOver({ title: 'The desert took you', stats: [['Enemies beaten', beaten], ['Distance north', Math.max(0, Math.round((PLACES.start.z - hero.root.position.z) * 1.0936)) + ' yd']] }); } });
 
 // ---------- enemies: raiders and infected ----------
@@ -48,7 +51,7 @@ enemies.onAttack = (e, d) => {
   const armor = inv.stats().armor || 0;
   if (hp.damage(Math.max(2, d * 40 / (40 + armor)))) { ui.hurt(.6); look.damage(.5); audio.play('hurt'); hero.play('hit'); cam.addRecoil(.06); sound.hit('flesh', e.root.position); }
 };
-enemies.onDeath = e => { beaten++; audio.play('death', { position: e.root.position }); const id = rnd() < .4 ? 'cloth' : rnd() < .7 ? 'scrapmetal' : 'cannedmeat'; if (!inv.add(id)) ui.toast('Found ' + ITEMS[id].name, { icon: ITEMS[id].icon }); };
+enemies.onDeath = e => { beaten++; audio.play('death', { position: e.root.position }); const id = rnd() < .1 ? 'dynamite' : rnd() < .4 ? 'cloth' : rnd() < .7 ? 'scrapmetal' : 'cannedmeat'; if (!inv.add(id)) ui.toast('Found ' + ITEMS[id].name, { icon: ITEMS[id].icon }); };
 
 // ---------- inventory, bag and the life kit (hunger, searching, building, garage) ----------
 const inv = new Inventory({ items: ITEMS, size: 27, hotbar: 5, gear: ['head', 'body', 'arms', 'legs', 'feet', 'cape', 'hand', 'offhand'] });
@@ -58,6 +61,10 @@ life.fromWasteland(world.waste);   // shelves to search, gas pumps, dead cars to
 for (const s of world.waste.spots) if (s.kind === 'fire') sound.fire(s.x, s.y, s.z);   // camp fires crackle when you are near
 function dress() { wearGear(hero, inv, ITEMS); holdGear(me, inv, ITEMS); wearGear(bag.doll, inv, ITEMS); } inv.onChange(dress);
 addEventListener('keydown', e => { const m = /^Digit([1-5])$/.exec(e.code); if (m && ui.playing && !e.repeat) inv.useSlot(m[1] - 1); });
+
+// ---------- buildings that fall, fuel barrels, dynamite and ragdolls ----------
+const boom = createDemolition({ scene, look, hero, player: walk, cam, input, hp, enemies, colliders: world.colliders, groundAt: world.groundAt, audio, life, ui, inv, bystanders: () => coop.guest ? [...coop.dolls.values()] : factions.people });
+for (const r of RUINS) { boom.building(r.x, r.z, r); const c = Math.cos(r.ry), s = Math.sin(r.ry); for (const [x, z] of r.barrels) boom.barrel(r.x + x * c + z * s, r.z - x * s + z * c); }
 
 // dropped items on the ground (the bag screen drops these)
 const things = [], near = new THREE.Vector3();
@@ -71,8 +78,8 @@ garage.item('toolbox', S.x + 4, S.z + 2); garage.item('gascan', S.x + 3, S.z + 4
 life.partsFor(rv, { cans: 2 });   // every part the motorhome still needs lies in the nearest places to search, so it can always be done
 const cars = [
   garage.add(createCar({ kind: 'pickup', condition: 'wreck', seed: 21, color: 0x7a5a3a }), { x: PLACES.shopTown.x + 10, z: PLACES.shopTown.z + 6 }),
-  garage.add(createCar({ kind: 'suv', condition: 'wreck', seed: 33, color: 0x556066 }), { x: PLACES.bunker.x - 10, z: PLACES.bunker.z + 18 }),
-  garage.add(createCar({ kind: 'buggy', condition: 'worn', seed: 44, color: 0x8a3a2a }), { x: PLACES.friendlyCamp.x + 12, z: PLACES.friendlyCamp.z + 8 }),
+  garage.add(createCar({ kind: 'suv', condition: 'wreck', seed: 33, color: 0x556066 }), { x: 36.5, z: -157.5, ry: .3 }),
+  garage.add(createCar({ kind: 'buggy', condition: 'worn', seed: 44, color: 0x8a3a2a }), { x: PLACES.friendlyCamp.x + 28, z: PLACES.friendlyCamp.z + 12, ry: 1.2 }),
 ];
 const carSnap = [rv, ...cars].map(c => c.toJSON());
 // ---------- the factions: six groups with camps, people to recruit, and your own flag ----------
@@ -99,7 +106,9 @@ const log = ui.journal({ goal });
 const story = createStory({ scene, ui, inv, audio, enemies, world, log, things, onFull: (id, p) => dropItem(id, p) });
 const MAP_MARKS = () => [
   ...coop.marks(),
-  { x: rv.root.position.x, z: rv.root.position.z, name: 'Your motorhome', color: '#ffd24a' },
+  // label only when it is far enough away not to cover your own arrow
+  ...(Math.hypot(rv.root.position.x - hero.root.position.x, rv.root.position.z - hero.root.position.z) > 18
+    ? [{ x: rv.root.position.x, z: rv.root.position.z, name: 'Your motorhome', color: '#ffd24a' }] : []),
   ...factions.marks(),
   ...story.marks(),
 ];
@@ -173,9 +182,10 @@ let energy = 100, left = false;
 function strike() {
   if (energy < 12 || !inv.gear.hand || life.driving) return;
   if (me.swing(() => {
-    const n = me.sweep(enemies.alive, { range: 2.3 });
+    const n = me.sweep(enemies.alive, { range: 2.3 }); boom.strike();
     for (const e of n) {
-      const dead = enemies.damage(e, inv.stats().damage, me.facing());
+      const force = inv.stats().damage; boom.hit(e, 14 + force * .7, me.facing());   // staggers them, and a hard blow knocks them down
+      const dead = enemies.damage(e, force, me.facing());
       look.fx.impact(e.root.position.x, e.root.position.y + 1.2, e.root.position.z, 0, .4, 0, true);
       ui.hit(dead); sound.hit('flesh', e.root.position);
       cam.addRecoil(dead ? .1 : .045);                       // a kill lands harder
@@ -189,8 +199,16 @@ addEventListener('mouseup', e => { if (e.button === 2) left = false; });
 // ---------- playing together: the host's game runs the enemies, the camps and the story ----------
 const coop = createCoop({ game: 'long-way-north', ui, scene, hero, fighter: me, player: walk, cam, input, inv, items: ITEMS, hp, enemies, life, factions, audio,
   avatar: n => createWastelander('survivor', { seed: 40 + n, weapon: 'pipe' }), describe: e => e.spec, make: d => d.person ? createWastelander(d.person, { seed: d.seed, weapon: d.weapon }) : createInfected(d.kind, { seed: d.seed }), things: () => things,
-  story: { get: () => ({ quest, won, steps, beaten, log: log.toJSON(), side: story.toJSON() }), set(d) { const k = JSON.stringify(d.side); if (k !== JSON.stringify(story.toJSON())) story.load(d.side); quest = d.quest; won = d.won; beaten = d.beaten; Object.assign(steps, d.steps); log.load(d.log); } },
+  story: { get: () => ({ quest, won, steps, beaten, log: log.toJSON(), side: story.toJSON(), boom: boom.toJSON() }), set(d) { boom.merge(d.boom); const k = JSON.stringify(d.side); if (k !== JSON.stringify(story.toJSON())) story.load(d.side); quest = d.quest; won = d.won; beaten = d.beaten; Object.assign(steps, d.steps); log.load(d.log); } },
   newGame: () => reset(), loadGame: () => load(), canLoad: () => !!localStorage.getItem(SAVE), spawn: () => [S.x + 2, S.z + 6], tick: dt => update(dt) });
+
+boom.link(coop);   // friends see the same building fall
+
+// a box of dynamite beside the old checkpoint, once per game (steps.dynamite is saved and shared)
+const box = new THREE.Group(); { const wood = new THREE.MeshStandardMaterial({ color: 0x7d6040, roughness: .92 }), put = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wood); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; box.add(m); };
+  put(.62, .03, .4, 0, .015, 0); for (const q of [-1, 1]) { put(.62, .24, .025, 0, .12, q * .19); put(.025, .24, .36, q * .3, .12, 0); } for (let i = 0; i < 4; i++) { const m = dynamiteModel(); m.rotation.set(0, i * .3, Math.PI / 2); m.position.set(0, .09 + (i % 2) * .05, -.12 + i * .075); box.add(m); }
+  const x = RUINS[0].x - 5.6, z = RUINS[0].z + 1.5; box.position.set(x, world.groundAt(x, z), z); box.rotation.y = .5; scene.add(box); shareMaterials(box); mergeStatic(box, { cell: 0 }); }
+const boxSpot = { pos: box.position, label: 'Take the dynamite', range: 1.8, story: true, get gone() { return !!steps.dynamite; }, use() { steps.dynamite = true; const left = inv.add('dynamite', 4); if (left) steps.dynamite = false; ui.toast(left ? 'Your bag is full' : 'Four sticks of dynamite. T throws one: get away from it', { icon: 'chest', seconds: 6 }); audio.play('pickup'); } };
 
 // ---------- new game ----------
 const START_WORN = ['goggles', 'duster', 'workboots'], START_BAG = ['headwraps', 'kneepads', 'pipe', 'crowbar'];
@@ -198,7 +216,7 @@ function reset() {
   spawnEnemies(); won = false; quest = 0; beaten = 0; energy = 100; tipT = 0; tipI = 0; hp.reset(); hero.revive();
   for (const k in steps) delete steps[k];
   life.reset();   // cars, loot, gas, hunger and buildings back to the start
-  hero.root.position.set(S.x, 0, S.z + 6); hero.root.rotation.y = Math.atan2(rv.root.position.x - S.x, rv.root.position.z - S.z - 6); walk.velocity.set(0, 0, 0); cam.yaw = hero.root.rotation.y + Math.PI; cam.pitch = .12; cam.first = true;
+  hero.root.position.set(S.x, world.groundAt(S.x, S.z + 6), S.z + 6); hero.root.rotation.y = Math.atan2(rv.root.position.x - S.x, rv.root.position.z - S.z - 6); walk.velocity.set(0, 0, 0); cam.yaw = hero.root.rotation.y + Math.PI; cam.pitch = .12; cam.first = true;
   inv.slots.fill(null); for (const g in inv.gear) inv.gear[g] = null;
   for (const id of [...START_WORN, 'pipe']) { inv.add(id); inv.equip(id); }
   for (const id of START_BAG) if (id !== 'pipe') inv.add(id);
@@ -207,6 +225,7 @@ function reset() {
   factions.reset();
   for (const t of things) if (t.loose) { scene.remove(t.loose); t.gone = true; } things.length = 0;
   story.reset();   // highway stops and side stories back to the start
+  boom.reset(); things.push(boxSpot);   // every building stands again
   log.add('north', 'The Long Way North', 'Fix the motorhome, fill it with gas, make it a home — then drive north to Mercy.');
   log.step('north', questText());
   log.add('faction', 'Your own flag', 'Six factions share the wasteland. Win people over, hold 3 camps, and the wasteland is yours.');
@@ -217,24 +236,29 @@ function finale() { ui.gameOver({ win: true, title: 'The wasteland is yours', st
 
 // ---------- saving: every minute, and Continue on the title screen ----------
 const SAVE = 'long-way-north-1';
-function save() { if (coop.guest || !hp.alive || life.driving) return; const p = hero.root.position; try { localStorage.setItem(SAVE, JSON.stringify({ life: life.toJSON(), factions: factions.toJSON(), inv: inv.toJSON(), log: log.toJSON(), story: story.toJSON(), steps, quest, won, beaten, hp: hp.value, at: [p.x, p.z, cam.yaw] })); } catch { /* no room */ } }
-function load() { const d = JSON.parse(localStorage.getItem(SAVE)); reset(); life.load(d.life); factions.load(d.factions); inv.load(d.inv); log.load(d.log); story.load(d.story || {}); Object.assign(steps, d.steps); quest = d.quest; won = d.won; beaten = d.beaten; hp.value = d.hp; tipI = TIPS.length; hero.root.position.set(d.at[0], walk.groundAt(d.at[0], d.at[1]), d.at[1]); cam.yaw = d.at[2]; cam.first = true; goal.set(questText()); dress(); }
+function save() { if (coop.guest || !hp.alive || life.driving) return; const p = hero.root.position; try { localStorage.setItem(SAVE, JSON.stringify({ life: life.toJSON(), factions: factions.toJSON(), inv: inv.toJSON(), log: log.toJSON(), story: story.toJSON(), boom: boom.toJSON(), steps, quest, won, beaten, hp: hp.value, at: [p.x, p.z, cam.yaw] })); } catch { /* no room */ } }
+function load() { const d = JSON.parse(localStorage.getItem(SAVE)); reset(); life.load(d.life); factions.load(d.factions); inv.load(d.inv); log.load(d.log); story.load(d.story || {}); boom.load(d.boom); Object.assign(steps, d.steps); quest = d.quest; won = d.won; beaten = d.beaten; hp.value = d.hp; tipI = TIPS.length; hero.root.position.set(d.at[0], walk.groundAt(d.at[0], d.at[1]), d.at[1]); cam.yaw = d.at[2]; cam.first = true; goal.set(questText()); dress(); }
 let saveT = 60;
 
 // ---------- teaching, a word at a time so the first minutes do not become a wall of text ----------
 const TIPS = [
-  { at: 20, text: 'Lone wastelanders out here can join you. Walk up to one and press E.' },
+  { at: 8, text: 'Fix the motorhome: missing parts lie at the wreck by the road. Search it with E.' },
+  { at: 26, text: 'V opens the workshop at the motorhome: it shows which parts are still missing.' },
+  { at: 48, text: 'Lone wastelanders out here can join you. Walk up to one and press E.' },
   { at: 75, text: 'Press N any time: factions, your people, and which camps they hold.' },
+  { at: 110, text: 'A box of dynamite was left at the old checkpoint, east of the road. T throws it, and that building will not survive it.' },
   { at: 140, text: 'Press H to make your people wait, or to call them to follow again.' },
 ];
 let tipT = 0, tipI = 0;
 
 // ---------- the frame ----------
 let time = 0;
+const crowd = createCrowd(scene, { keep: [hero.root] });   // people get simpler with distance and are not drawn beyond 90 m
 function update(dt) {
   time += dt; if ((saveT -= dt) <= 0) { saveT = 60; save(); } const p = hero.root.position;
-  if (tipI < TIPS.length && !life.driving && (tipT += dt) > TIPS[tipI].at) { ui.toast(TIPS[tipI++].text, { seconds: 6 }); }
+  if (tipI < TIPS.length && ui.playing && !life.driving && !life.busy && (tipT += dt) > TIPS[tipI].at) { ui.toast(TIPS[tipI++].text, { seconds: 6 }); }
   life.update(dt); factions.update(dt, life.busy);
+  crowd.update(dt, p);
   if (!life.driving) walk.update(dt, input, cam.yaw);
   me.blocking = false; hero.setMotion(life.driving ? 'idle' : walk.motion); hero.update(dt);
   enemies.update(dt, p, { playerAlive: hp.alive }); hp.update(dt);
@@ -251,20 +275,27 @@ function update(dt) {
     won = true; quest = 4; audio.play('bell'); factions.change('greenhand', 25); ui.banner('Mercy', 'You made it. Now make the wasteland yours');
     log.done('north', 'You reached Mercy.'); goal.set(questText()); if (factions.toJSON().won) finale(); else save();
   }
-  coop.update(dt); cam.update(dt); input.endFrame(); audio.update();
+  coop.update(dt); boom.update(dt); box.visible = !steps.dynamite; cam.update(dt); input.endFrame(); audio.update();
   look.lowHealth = Math.max(0, 1 - hp.value / 35);
   map.draw(p, cam.yaw, MAP_MARKS().map(mk => ({ x: mk.x, z: mk.z, color: mk.color, size: 5 })), ...enemies.alive.filter(e => e.root.position.distanceTo(p) < 30).map(e => ({ x: e.root.position.x, z: e.root.position.z })));
 }
-hero.root.position.set(S.x, 0, S.z + 6); hero.root.rotation.y = Math.atan2(rv.root.position.x - S.x, rv.root.position.z - S.z - 6); cam.yaw = hero.root.rotation.y + Math.PI; cam.pitch = .12; hero.update(.016); cam.update(.016); hero.update(.016); cam.update(.016); // the view behind the title
+hero.root.position.set(S.x, world.groundAt(S.x, S.z + 6), S.z + 6); hero.root.rotation.y = Math.atan2(rv.root.position.x - S.x, rv.root.position.z - S.z - 6); cam.yaw = hero.root.rotation.y + Math.PI; cam.pitch = .12; hero.update(.016); cam.update(.016); hero.update(.016); cam.update(.016); // the view behind the title
 
 // ---------- title screen ----------
 ui.start({
   title: 'Long Way North', subtitle: 'The world ended. Fix an old motorhome and drive north to Mercy.', lock: renderer.domElement, onStart: reset, canContinue: () => !!localStorage.getItem(SAVE), onContinue: load, extra: coop.menu, noRestart: () => coop.on, onMenu: coop.leave,
-  controls: [['WASD', 'Move'], ['Shift', 'Run'], ['Mouse', 'Look'], ['Left click', 'Attack'], ['E', 'Use / drive / get out'], ['V', 'Workshop (repair, paint, home)'], ['G', 'Pour gas'], ['B', 'Build a base'], ['N', 'Factions and your people'], ['H', 'Your people follow / wait'], ['F', 'Drawers (in the motorhome)'], ['M', 'World map'], ['J', 'Journal'], ['I', 'Bag and gear'], ['1-5', 'Use an item']],
+  controls: [['WASD', 'Move'], ['Shift', 'Run'], ['Mouse', 'Look'], ['Left click', 'Attack'], ['T', 'Throw dynamite'], ['E', 'Use / drive / get out'], ['V', 'Workshop (repair, paint, home)'], ['G', 'Pour gas'], ['B', 'Build a base'], ['N', 'Factions and your people'], ['H', 'Your people follow / wait'], ['F', 'Drawers (in the motorhome)'], ['M', 'World map'], ['J', 'Journal'], ['I', 'Bag and gear'], ['1-5', 'Use an item']],
   settings: [{ id: 'look', label: 'Mouse speed', min: .3, max: 2.5, value: 1 }, { id: 'sound', label: 'Sound', min: 0, max: 1, value: .7 }],
   onSetting(id, v) { if (id === 'look') cam.sensitivity = .0025 * v; if (id === 'sound') audio.setVolume({ master: v }); },
 });
 
 const clock = new THREE.Clock(); renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), .05); if (ui.playing || coop.on) update(dt); look.update(dt, hero.root.position); look.render(); });
+// Escape closes whichever screen is open (kit panels only close by their X otherwise)
+window.addEventListener('keydown', ev => {
+  if (ev.code !== 'Escape') return;
+  const vis = [...document.querySelectorAll('.k-panel')].find(p => !p.hidden);
+  const x = vis && vis.querySelector('.k-x2');
+  if (x) { x.click(); ev.stopPropagation(); }
+}, true);
 coop.onSave = save;
-window.game = { coop, scene, camera, renderer, THREE, look, ui, player: walk, hero, fighter: me, cam, hp, inv, bag, life, garage, factions, story, save, load, enemies, rv, cars, things, world, strike, input, get quest() { return quest; }, set quest(v) { quest = v; }, get beaten() { return beaten; }, step(seconds) { for (let t = 0; t < seconds; t += 1 / 60) update(1 / 60); } };
+window.game = { coop, scene, camera, renderer, THREE, look, ui, player: walk, hero, fighter: me, cam, hp, inv, bag, life, garage, factions, story, save, load, enemies, rv, cars, things, world, strike, input, get quest() { return quest; }, set quest(v) { quest = v; }, get beaten() { return beaten; }, crowd, boom, step(seconds) { for (let t = 0; t < seconds; t += 1 / 60) update(1 / 60); } };

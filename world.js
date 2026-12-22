@@ -19,13 +19,31 @@ export const PLACES = {
   settlement: { x: 0, z: -250 },               // the safe place in the north
 };
 
+// Buildings that can be blown up (main.js builds them with lib/skills/demolition.js), each on level ground of its own, and the red fuel barrels beside them. Keep other scenery off these spots.
+export const RUINS = [
+  { x: 27, z: -9, r: 11, w: 7, d: 6, floors: 2, ry: -1.35, kind: 'concrete', name: 'the old checkpoint', barrels: [[4.6, 1.5], [4.4, 2.4]] },
+  { x: 9, z: -58, r: 9, w: 6, d: 5, floors: 1, ry: -1.2, kind: 'brick', name: 'the pump house', barrels: [[3.9, 1]] },
+  { x: 10, z: -100, r: 11, w: 7, d: 6, floors: 2, ry: -1.6, kind: 'brick', name: 'the motel', barrels: [[4.5, -1], [-1.5, 4]] },
+  { x: 31, z: -163, r: 9, w: 5, d: 4.4, floors: 1, ry: .4, kind: 'shack', name: 'the scrap shed', barrels: [[3.4, .5], [3.5, 1.4], [-3.4, 1]] },
+  { x: 42, z: -196, r: 11, w: 8, d: 6, floors: 3, ry: -1.4, kind: 'concrete', name: 'the tower block', barrels: [[5, 1]] },
+];
+
 // the highway north: from beside the motorhome, soft bends, past the gas station, under the standing half of the overpass, to the gate of Mercy
 export const HIGHWAY = [[10, 17], [4, 0], [-6, -20], [-13, -48], [-15, -84], [-14, -112], [-8, -140], [5, -165], [17, -190], [18, -205], [14, -214], [6, -221], [2.7, -229], [2.7, -238]];
 export let WRECK_POS = null;   // the wreck sedan off the road at z -190 (set while the world builds)
 
 export function buildWorld(look) {
   const land = createLandscape(look, { kind: 'desert', seed: SEED % 997, size: SIZE, clearing: 30, rocks: 120, roads: [{ points: HIGHWAY, width: 7 }], flat: [
+    // the road climbs evenly from the gas station to the overpass: without these it went over a steep hill and into a hole at z -184
+    ...[[-13, -118, 3.3], [-11, -126, 4.2], [-9, -134, 5.1], [-7, -142, 6], [-2, -150, 6.9], [1, -156, 7.4], [5, -165, 8.2], [9, -173, 8.9], [13, -181, 9.5], [17, -189, 10]].map(([x, z, y]) => ({ x, z, y, r: 9 })),
     { ...PLACES.start, r: 16 }, { ...PLACES.gasStation, r: 14 }, { ...PLACES.settlement, r: 22 },
+    // level ground under every camp, shop and the toll, or walls stand on slopes and the ground swallows them
+    { x: PLACES.shopTown.x, z: PLACES.shopTown.z, r: 55 }, { x: PLACES.raiderCamp.x, z: PLACES.raiderCamp.z, r: 20 },
+    { x: PLACES.friendlyCamp.x, z: PLACES.friendlyCamp.z, r: 20 }, { x: PLACES.bunker.x, z: PLACES.bunker.z, r: 14 },
+    ...RUINS.map(({ x, z, r }) => ({ x, z, r })),
+    { x: -11, z: -84, r: 12 },   // the Jackal toll
+    { x: -75, z: -205, r: 20 },  // the Ashborn ring
+    { x: -120, z: -160, r: 12 }, { x: -103, z: -174, r: 12 }, { x: -86, z: -188, r: 12 }, { x: -69, z: -160, r: 12 }, { x: -52, z: -174, r: 12 }, { x: -35, z: -188, r: 12 }, { x: -18, z: -160, r: 12 },
   ] });
   paintSky(look, SKY);
   const world = createWorld(look);
@@ -77,7 +95,7 @@ export function buildWorld(look) {
   }
   // roadside: every ~40 m of the highway something worth a look, beside the road and never on it
   const hw = waste.roads[0];
-  const skip = [{ ...PLACES.gasStation, r: 15 }, { ...PLACES.settlement, r: 26 }, { x: 0, z: -205, r: 34 }, { x: 0, z: 30, r: 16 }, { x: -18, z: -160, r: 10 }, { x: 140, z: -150, r: 12 }, { x: -140, z: -90, r: 12 }, { x: PLACES.raiderCamp.x, z: PLACES.raiderCamp.z, r: 16 }, { x: PLACES.friendlyCamp.x, z: PLACES.friendlyCamp.z, r: 16 }];
+  const skip = [...RUINS, { ...PLACES.gasStation, r: 15 }, { ...PLACES.settlement, r: 26 }, { x: 0, z: -205, r: 34 }, { x: 0, z: 30, r: 16 }, { x: -18, z: -160, r: 10 }, { x: 140, z: -150, r: 12 }, { x: -140, z: -90, r: 12 }, { x: PLACES.raiderCamp.x, z: PLACES.raiderCamp.z, r: 16 }, { x: PLACES.friendlyCamp.x, z: PLACES.friendlyCamp.z, r: 16 }];
   let walked = 0, next = 24, side = 1, pick = 0, poles = 0;
   for (let i = 1; i < hw.points.length; i++) {
     const a = hw.points[i - 1], b = hw.points[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -118,6 +136,6 @@ export function buildWorld(look) {
   waste.garden(G[0] + 9, G[1] + 5, .2, 3); waste.garden(G[0] + 9, G[1] - 4, -.1, 2); waste.garden(M.x + 9, M.z - 5, 1.57, 2); waste.garden(M.x - 14, M.z + 24, .1, 3); waste.waterTank(G[0] + 14, G[1] + 1);        // Greenhand: things that grow
 
   const b = world.build({ backdrop: false });
-  shareMaterials(world.group); mergeStatic(world.group); freezeStatic(world.group);   // the ruins are static: merge them into few draw calls
+  shareMaterials(world.group); mergeStatic(world.group); freezeStatic(world.group);   // the ruins never move: one mesh per material and 64 m square, so what is far away is not drawn
   return { land, waste, groundAt: land.heightAt, colliders: [...land.colliders, ...b.colliders], walls: b.blockers.slice(0, -1) };
 }

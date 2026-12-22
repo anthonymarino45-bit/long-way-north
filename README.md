@@ -22,6 +22,10 @@ The game needs a web server, because browsers do not load its modules from a dou
 
 Then open the address it shows.
 
+### Dynamite
+
+A few old buildings along the road can be blown up. Press **T** to throw dynamite: there is a box of it at the old checkpoint east of the start, and it can be crafted. Red fuel barrels explode too.
+
 ## Files
 
 - `index.html`, `main.js`: the game
